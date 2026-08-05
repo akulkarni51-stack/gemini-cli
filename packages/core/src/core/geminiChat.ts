@@ -55,7 +55,11 @@ import {
 } from '../telemetry/types.js';
 import { handleFallback } from '../fallback/handler.js';
 import { isFunctionResponse } from '../utils/messageInspectors.js';
-import { scrubHistory, scrubContents } from '../utils/historyHardening.js';
+import {
+  hardenHistory,
+  scrubHistory,
+  scrubContents,
+} from '../utils/historyHardening.js';
 import {
   partListUnionToString,
   ensureStableToolIds,
@@ -751,14 +755,9 @@ export class GeminiChat {
     role: LlmRole,
     apiHistoryOverride?: Content[],
   ): Promise<AsyncGenerator<GenerateContentResponse>> {
-    // Last mile scrubbing to remove internal tracking properties (e.g. callIndex)
-    // before sending to the Gemini API. This whitelists only standard Gemini fields.
-    let scrubbedHistory = this.context.config.isContextManagementEnabled()
-      ? scrubHistory([...requestHistory])
-      : [...requestHistory];
-
-    // Always coalesce consecutive roles to prevent 400 Bad Request errors
-    scrubbedHistory = coalesceConsecutiveRoles(scrubbedHistory);
+    // Last mile hardening and scrubbing to ensure absolute compliance with Gemini API invariants
+    // and remove internal tracking properties (e.g. callIndex).
+    const scrubbedHistory = hardenHistory([...requestHistory]);
 
     const scrubbedContents = scrubbedHistory.map((h) => h.content);
 
