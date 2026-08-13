@@ -25,6 +25,7 @@ Learn all about Gemini CLI in our [documentation](https://geminicli.com/docs/).
 - **🔌 Extensible**: MCP (Model Context Protocol) support for custom
   integrations.
 - **💻 Terminal-first**: Designed for developers who live in the command line.
+- **⚡ SGLang Inference Server**: Direct connection to local or remote SGLang servers (Kimi-K3, DeepSeek, Qwen). See [SGLang Setup Guide](docs/sglang.md).
 - **🛡️ Open source**: Apache 2.0 licensed.
 
 ## 📦 Installation
@@ -70,6 +71,29 @@ conda activate gemini_env
 # Install Gemini CLI globally via npm (inside the environment)
 npm install -g @google/gemini-cli
 ```
+
+#### Build from Source with SGLang Support (Linux / macOS)
+
+To connect Gemini CLI to local or remote SGLang / OpenAI inference servers (e.g., Moonshot Kimi-K3):
+
+```bash
+# 1. Clone the branch
+git clone -b feat/sglang-support https://github.com/shivajid/gemini-cli.git
+cd gemini-cli
+
+# 2. Install dependencies & build binary bundle
+npm install
+npm run build
+npm run bundle
+npm link
+
+# 3. Configure and run with SGLang
+export SGLANG_BASE_URL="http://127.0.0.1:30100/v1"
+export GEMINI_MODEL="moonshotai/Kimi-K3"
+gemini
+```
+
+See the [SGLang Setup Guide](docs/sglang.md) for full Linux prerequisites and troubleshooting.
 
 ## Release Channels
 

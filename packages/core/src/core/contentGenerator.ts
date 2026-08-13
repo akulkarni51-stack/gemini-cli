@@ -32,6 +32,7 @@ import { getVersion, resolveModel } from '../../index.js';
 import type { LlmRole } from '../telemetry/llmRole.js';
 import { ModelMappingContentGenerator } from './modelMappingContentGenerator.js';
 import { CCPA_AI_MODEL_MAPPINGS } from '../config/models.js';
+import { SglangContentGenerator } from './sglangContentGenerator.js';
 
 /**
  * Interface abstracting the core functionalities for generating content and counting tokens.
@@ -67,17 +68,22 @@ export enum AuthType {
   LEGACY_CLOUD_SHELL = 'cloud-shell',
   COMPUTE_ADC = 'compute-default-credentials',
   GATEWAY = 'gateway',
+  SGLANG = 'sglang',
 }
 
 /**
  * Detects the best authentication type based on environment variables.
  *
  * Checks in order:
- * 1. GOOGLE_GENAI_USE_GCA=true -> LOGIN_WITH_GOOGLE
- * 2. GOOGLE_GENAI_USE_VERTEXAI=true -> USE_VERTEX_AI
- * 3. GEMINI_API_KEY -> USE_GEMINI
+ * 1. SGLANG_BASE_URL or OPENAI_BASE_URL -> SGLANG
+ * 2. GOOGLE_GENAI_USE_GCA=true -> LOGIN_WITH_GOOGLE
+ * 3. GOOGLE_GENAI_USE_VERTEXAI=true -> USE_VERTEX_AI
+ * 4. GEMINI_API_KEY -> USE_GEMINI
  */
 export function getAuthTypeFromEnv(): AuthType | undefined {
+  if (process.env['SGLANG_BASE_URL'] || process.env['OPENAI_BASE_URL']) {
+    return AuthType.SGLANG;
+  }
   if (process.env['GOOGLE_GENAI_USE_GCA'] === 'true') {
     return AuthType.LOGIN_WITH_GOOGLE;
   }
@@ -166,7 +172,8 @@ export async function createContentGeneratorConfig(
   // (WSL/SSH/Docker/CI) keytar can block indefinitely on its functional probe.
   if (
     authType === AuthType.LOGIN_WITH_GOOGLE ||
-    authType === AuthType.COMPUTE_ADC
+    authType === AuthType.COMPUTE_ADC ||
+    authType === AuthType.SGLANG
   ) {
     return contentGeneratorConfig;
   }
@@ -408,6 +415,36 @@ export async function createContentGenerator(
         }),
       });
       return new LoggingContentGenerator(googleGenAI.models, gcConfig);
+    }
+    if (
+      config.authType === AuthType.SGLANG ||
+      String(config.authType).toLowerCase() === 'sglang'
+    ) {
+      const baseUrl =
+        config.baseUrl ||
+        process.env['SGLANG_BASE_URL'] ||
+        process.env['OPENAI_BASE_URL'] ||
+        'http://127.0.0.1:30100/v1';
+      validateBaseUrl(baseUrl);
+      // Prefer an explicitly configured served-model name; never forward
+      // internal gemini-* aliases to the SGLang server.
+      const configuredModel = (
+        gcConfig as { getModel?: () => string }
+      ).getModel?.();
+      const isServedModelName = (m?: string): m is string =>
+        !!m &&
+        m !== 'auto' &&
+        m !== 'none' &&
+        !m.startsWith('gemini') &&
+        !m.startsWith('gemma');
+      const modelName =
+        process.env['SGLANG_MODEL'] ||
+        (isServedModelName(configuredModel) ? configuredModel : undefined) ||
+        'moonshotai/Kimi-K3';
+      return new LoggingContentGenerator(
+        new SglangContentGenerator(baseUrl, modelName),
+        gcConfig,
+      );
     }
     throw new Error(
       `Error creating contentGenerator: Unsupported authType: ${config.authType}`,
