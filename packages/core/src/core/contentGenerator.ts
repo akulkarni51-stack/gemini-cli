@@ -187,14 +187,13 @@ export async function createContentGeneratorConfig(
     return contentGeneratorConfig;
   }
 
-  if (
-    authType === AuthType.USE_VERTEX_AI &&
-    (googleApiKey || (googleCloudProject && googleCloudLocation))
-  ) {
-    contentGeneratorConfig.apiKey = googleApiKey;
-    contentGeneratorConfig.vertexai = true;
+  if (authType === AuthType.USE_VERTEX_AI) {
+    if (googleApiKey || (googleCloudProject && googleCloudLocation)) {
+      contentGeneratorConfig.apiKey = googleApiKey;
+      contentGeneratorConfig.vertexai = true;
 
-    return contentGeneratorConfig;
+      return contentGeneratorConfig;
+    }
   }
 
   if (authType === AuthType.GATEWAY) {
@@ -382,6 +381,13 @@ export async function createContentGenerator(
         : undefined;
       const useVertex =
         config.vertexai ?? config.authType === AuthType.USE_VERTEX_AI;
+
+      // 1. Save original key and temporarily remove it for Vertex AI so ADC works correctly
+      const originalGeminiApiKey = process.env['GEMINI_API_KEY'];
+      if (config.authType === AuthType.USE_VERTEX_AI) {
+        delete process.env['GEMINI_API_KEY'];
+      }
+
       const googleGenAI = new GoogleGenAI({
         apiKey:
           config.authType === AuthType.GATEWAY
@@ -407,6 +413,11 @@ export async function createContentGenerator(
           },
         }),
       });
+
+      if (config.authType === AuthType.USE_VERTEX_AI && originalGeminiApiKey !== undefined) {
+        process.env['GEMINI_API_KEY'] = originalGeminiApiKey;
+      }
+
       return new LoggingContentGenerator(googleGenAI.models, gcConfig);
     }
     throw new Error(
