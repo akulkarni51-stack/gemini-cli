@@ -248,10 +248,15 @@ function toPart(part: PartUnion): Part {
   // The CountToken API expects parts to have certain required "oneof" fields initialized,
   // but thought parts don't conform to this schema and cause API failures
   if ('thought' in part && part.thought) {
-    const thoughtText = `[Thought: ${part.thought}]`;
-
     const newPart = { ...part };
     delete (newPart as Record<string, unknown>)['thought'];
+
+    if (typeof part.thought !== 'string') {
+      // It's a boolean or other non-string thought. Just strip the thought property.
+      return newPart;
+    }
+
+    const thoughtText = `[Thought: ${part.thought}]`;
 
     const hasApiContent =
       'functionCall' in newPart ||
